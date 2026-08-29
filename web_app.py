@@ -25,23 +25,46 @@ str_lit.set_page_config(
 )
 
 # ==========================================
-# 🔑 PENGAMBILAN KREDENSIAL (SECRETS / .ENV)
+# 🔑 PENGAMBILAN KREDENSIAL YANG AMAN & FLEKSIBEL
 # ==========================================
+DATABASE_URL = None
+GROQ_API_KEY = None
+
+# 1. Coba ambil dari Streamlit Secrets (untuk mode Cloud)
 try:
-    DATABASE_URL = str_lit.secrets["DATABASE_URL"]
-    GROQ_API_KEY = str_lit.secrets["GROQ_API_KEY"]
-except (KeyError, FileNotFoundError):
+    if "DATABASE_URL" in str_lit.secrets:
+        DATABASE_URL = str_lit.secrets["DATABASE_URL"]
+    if "GROQ_API_KEY" in str_lit.secrets:
+        GROQ_API_KEY = str_lit.secrets["GROQ_API_KEY"]
+except Exception:
+    pass
+
+# 2. Jika masih kosong, coba ambil dari Environment Variables / file .env (untuk mode Lokal)
+if not DATABASE_URL:
     DATABASE_URL = os.getenv("DATABASE_URL")
+
+if not GROQ_API_KEY:
     GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+
+# Validasi akhir untuk memastikan kredensial benar-benar terbaca
+if not DATABASE_URL or not GROQ_API_KEY:
+    str_lit.error("❌ **Konfigurasi Error:** `DATABASE_URL` atau `GROQ_API_KEY` tidak ditemukan!")
+    str_lit.markdown("""
+    **Cara Memperbaiki:**
+    * **Jika di Lokal (Komputer):** Pastikan file `.env` sudah dibuat di folder proyek dengan format yang benar.
+    * **Jika di Streamlit Cloud:** Pastikan Anda sudah memasukkan kodenya di menu **Settings > Secrets** pada dashboard Streamlit Cloud dengan format TOML yang benar.
+    """)
+    str_lit.stop()
 
 # ==========================================
 # 🗄️ FUNGSI INTERAKSI DATABASE POSTGRESQL (SUPABASE)
 # ==========================================
 def get_db_connection():
-    if not DATABASE_URL:
-        str_lit.error("DATABASE_URL tidak ditemukan di Secrets atau file .env!")
+    try:
+        return psycopg2.connect(DATABASE_URL)
+    except Exception as e:
+        str_lit.error(f"Gagal terhubung ke database PostgreSQL: {e}")
         str_lit.stop()
-    return psycopg2.connect(DATABASE_URL)
 
 def hash_password(password: str) -> str:
     SALT = "my_secure_project_salt_2026"
@@ -169,10 +192,6 @@ if not check_password():
 # ==========================================
 str_lit.title("⚡ Chatbot Super Cepat (Powered by Groq)")
 str_lit.caption("Dikembangkan dengan Python, Streamlit, PostgreSQL (Supabase), dan Groq SDK")
-
-if not GROQ_API_KEY:
-    str_lit.error("GROQ_API_KEY tidak ditemukan di Secrets atau file .env!")
-    str_lit.stop()
 
 @str_lit.cache_resource
 def get_groq_client(api_key: str):
