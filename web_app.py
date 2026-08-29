@@ -14,6 +14,7 @@ from dotenv import load_dotenv
 from PIL import Image
 from pypdf import PdfReader
 import psycopg2
+from groq import Groq
 
 load_dotenv()
 
@@ -24,13 +25,21 @@ str_lit.set_page_config(
 )
 
 # ==========================================
+# 🔑 PENGAMBILAN KREDENSIAL (SECRETS / .ENV)
+# ==========================================
+try:
+    DATABASE_URL = str_lit.secrets["DATABASE_URL"]
+    GROQ_API_KEY = str_lit.secrets["GROQ_API_KEY"]
+except (KeyError, FileNotFoundError):
+    DATABASE_URL = os.getenv("DATABASE_URL")
+    GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+
+# ==========================================
 # 🗄️ FUNGSI INTERAKSI DATABASE POSTGRESQL (SUPABASE)
 # ==========================================
-DATABASE_URL = os.getenv("DATABASE_URL")
-
 def get_db_connection():
     if not DATABASE_URL:
-        str_lit.error("DATABASE_URL tidak ditemukan di environment variables / file .env!")
+        str_lit.error("DATABASE_URL tidak ditemukan di Secrets atau file .env!")
         str_lit.stop()
     return psycopg2.connect(DATABASE_URL)
 
@@ -50,7 +59,6 @@ def init_db():
                 role TEXT NOT NULL
             )
         ''')
-        # Buat akun admin default jika belum ada
         cursor.execute("SELECT username FROM users WHERE username = 'admin'")
         if not cursor.fetchone():
             admin_pass = hash_password("admin123")
@@ -162,18 +170,15 @@ if not check_password():
 str_lit.title("⚡ Chatbot Super Cepat (Powered by Groq)")
 str_lit.caption("Dikembangkan dengan Python, Streamlit, PostgreSQL (Supabase), dan Groq SDK")
 
-groq_api_key = os.getenv("GROQ_API_KEY")
-if not groq_api_key:
-    str_lit.error("GROQ_API_KEY tidak ditemukan di file .env!")
+if not GROQ_API_KEY:
+    str_lit.error("GROQ_API_KEY tidak ditemukan di Secrets atau file .env!")
     str_lit.stop()
-
-from groq import Groq
 
 @str_lit.cache_resource
 def get_groq_client(api_key: str):
     return Groq(api_key=api_key)
 
-client = get_groq_client(groq_api_key)
+client = get_groq_client(GROQ_API_KEY)
 
 PERSONA_PRESETS = {
     "🤖 Asisten Umum": "Kamu adalah asisten AI yang ramah, sopan, dan membantu menjawab berbagai pertanyaan.",
@@ -243,9 +248,6 @@ with str_lit.sidebar:
     str_lit.header("⚙️ Pengaturan Model Groq")
     
     model_options = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]
-    if current_user["role"] != "admin":
-        model_options = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]
-        
     selected_model = str_lit.selectbox("Pilih Model Groq:", model_options, index=0)
     temperature = str_lit.slider("🌡️ Temperatur:", 0.0, 1.0, 0.7, 0.1)
     
